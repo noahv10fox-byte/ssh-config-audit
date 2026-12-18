@@ -88,6 +88,34 @@ def parse_text(text: str, source: str = "<stdin>") -> ParsedSshConfig:
     return parsed
 
 
+def parse_effective(text: str, source: str = "<stdin>") -> ParsedSshConfig:
+    """Parse flat ``sshd -T`` effective configuration output."""
+
+    parsed = ParsedSshConfig()
+    for number, raw_line in enumerate(text.splitlines(), start=1):
+        line = strip_comment(raw_line).strip()
+        if not line:
+            continue
+        pieces = line.split(None, 1)
+        if len(pieces) < 2:
+            parsed.malformed_lines.append((source, number, line[:200]))
+            continue
+        keyword, value = pieces[0], pieces[1].strip()
+        if keyword != keyword.lower() or not keyword.replace("-", "").isalnum() or not value:
+            parsed.malformed_lines.append((source, number, line[:200]))
+            continue
+        parsed.directives.append(
+            Directive(
+                source=source,
+                line=number,
+                keyword=keyword,
+                value=value,
+                in_match=False,
+            )
+        )
+    return parsed
+
+
 def merge(parsed: ParsedSshConfig, other: ParsedSshConfig) -> None:
     """Append directives and counters from another parsed file."""
 

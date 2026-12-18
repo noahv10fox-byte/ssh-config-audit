@@ -150,6 +150,74 @@ def analyze(directives: list[Directive], min_severity: str = "low") -> dict[str,
     if item is not None and item.value.lower() == "yes":
         add("agent_forwarding", "low", "SSH agent forwarding is enabled", [item])
 
+    item = first.get("gatewayports")
+    if item is not None and item.value.lower() == "yes":
+        add("gateway_ports_enabled", "medium", "GatewayPorts exposes forwarded ports", [item])
+
+    item = first.get("permittunnel")
+    if item is not None and item.value.lower() in {"yes", "any", "point-to-point", "ethernet"}:
+        add("permit_tunnel", "medium", "device tunneling is enabled", [item])
+
+    item = first.get("hostbasedauthentication")
+    if item is not None and item.value.lower() == "yes":
+        add("hostbased_authentication", "medium", "host-based authentication is enabled", [item])
+
+    item = first.get("ignorerhosts")
+    if item is not None and item.value.lower() == "no":
+        add("ignore_rhosts_disabled", "low", "IgnoreRhosts is set to no", [item])
+
+    match_root = [
+        item
+        for item in directives
+        if item.in_match and item.keyword == "permitrootlogin" and item.value.lower() == "yes"
+    ]
+    if match_root:
+        add("match_permit_root_login", "high", "Match block enables root login", match_root)
+    match_empty = [
+        item
+        for item in directives
+        if item.in_match and item.keyword == "permitemptypasswords" and item.value.lower() == "yes"
+    ]
+    if match_empty:
+        add("match_empty_passwords", "high", "Match block allows empty passwords", match_empty)
+    match_password = [
+        item
+        for item in directives
+        if item.in_match
+        and item.keyword
+        in {
+            "passwordauthentication",
+            "kbdinteractiveauthentication",
+            "challengeresponseauthentication",
+        }
+        and item.value.lower() == "yes"
+    ]
+    if match_password:
+        add(
+            "match_password_authentication",
+            "medium",
+            "Match block enables password authentication",
+            match_password,
+        )
+    match_weak = [
+        item
+        for item in directives
+        if item.in_match
+        and item.keyword in CRYPTO_KEYWORDS
+        and any(
+            token in value
+            for value in item.value.lower().replace(",", " ").split()
+            for token in WEAK_TOKENS
+        )
+    ]
+    if match_weak:
+        add(
+            "match_weak_crypto",
+            "medium",
+            "Match block enables a weak crypto algorithm",
+            match_weak,
+        )
+
     threshold = SEVERITY_RANK.get(min_severity, 2)
     filtered = [hit for hit in hits if SEVERITY_RANK[hit["severity"]] <= threshold]
     filtered.sort(key=lambda hit: (SEVERITY_RANK[hit["severity"]], hit["rule"]))

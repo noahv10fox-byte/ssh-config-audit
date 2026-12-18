@@ -45,7 +45,7 @@ def test_detects_weak_authentication_crypto_and_limits() -> None:
     assert result["summary"]["directives"] == 16
 
 
-def test_uses_first_global_value_and_ignores_match_blocks() -> None:
+def test_uses_first_global_value_and_audits_match_blocks() -> None:
     config = "\n".join(
         [
             "PermitRootLogin no",
@@ -56,8 +56,8 @@ def test_uses_first_global_value_and_ignores_match_blocks() -> None:
         ]
     )
     result = analyze_text(config)
-    assert result["findings"] == []
-    assert result["summary"]["by_severity"] == {"high": 0, "medium": 0, "low": 0}
+    assert [item["rule"] for item in result["findings"]] == ["match_password_authentication"]
+    assert result["summary"]["by_severity"] == {"high": 0, "medium": 1, "low": 0}
 
 
 def test_severity_filter_invalid_values() -> None:

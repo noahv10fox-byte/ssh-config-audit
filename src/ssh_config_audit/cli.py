@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -11,28 +10,31 @@ from typing import Any
 
 from ssh_config_audit import __version__
 from ssh_config_audit.analyzer import analyze
-from ssh_config_audit.parser import ParsedSshConfig, merge, parse_text
+from ssh_config_audit.gate import add_common_arguments, finish_output
+from ssh_config_audit.parser import ParsedSshConfig, merge, parse_effective, parse_text
+
+PROG = "ssh-config-audit"
+EFFECTIVE_MARKERS = (
+    "pubkeyacceptedalgorithms ",
+    "hostbasedacceptedalgorithms ",
+    "persourcepenalties ",
+    "requiredrsasize ",
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="ssh-config-audit",
-        description="Audit sshd_config for weak authentication, crypto and forwarding options.",
+        prog=PROG,
+        description="Audit sshd_config or sshd -T output for weak authentication and crypto.",
     )
-    parser.add_argument("files", nargs="+", help="sshd_config files to audit.")
-    parser.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
+    parser.add_argument("files", nargs="+", help="sshd_config files or sshd -T output to audit.")
     parser.add_argument(
-        "--min-severity",
-        choices=("low", "medium", "high"),
-        default="low",
-        help="Only report findings at or above this severity (default: low).",
+        "--input-format",
+        choices=("auto", "sshd_config", "sshd-t"),
+        default="auto",
+        help="Input format: sshd_config or flat sshd -T output (default: auto).",
     )
-    parser.add_argument(
-        "--fail-on-findings",
-        action="store_true",
-        help="Exit with status 1 when at least one finding is reported.",
-    )
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    add_common_arguments(parser, __version__, PROG)
     return parser
 
 
@@ -56,6 +58,11 @@ def render_text(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _looks_like_effective(text: str) -> bool:
+    lowered = text.lower()
+    return any(marker in lowered for marker in EFFECTIVE_MARKERS)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -71,18 +78,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"warning: {raw_path}: {exc}", file=sys.stderr)
             continue
         scanned += 1
-        merge(parsed, parse_text(text, source=raw_path))
+        use_effective = args.input_format == "sshd-t" or (
+            args.input_format == "auto" and _looks_like_effective(text)
+        )
+        if use_effective:
+            merge(parsed, parse_effective(text, source=raw_path))
+        else:
+            merge(parsed, parse_text(text, source=raw_path))
     result = analyze(parsed.directives, min_severity=args.min_severity)
-    result["summary"]["files_scanned"] = scanned
     result["summary"]["match_blocks"] = parsed.match_blocks
     result["summary"]["malformed_lines"] = len(parsed.malformed_lines)
-    result["errors"] = errors
-    if args.json:
-        print(json.dumps(result, indent=2, ensure_ascii=False))
-    else:
-        print(render_text(result))
-    if scanned == 0 and errors:
-        return 2
-    if args.fail_on_findings and result["findings"]:
-        return 1
-    return 0
+    return finish_output(
+        result,
+        args,
+        PROG,
+        __version__,
+        render_text,
+        scanned=scanned,
+        errors=errors,
+    )
