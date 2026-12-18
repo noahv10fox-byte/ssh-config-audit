@@ -166,6 +166,27 @@ def analyze(directives: list[Directive], min_severity: str = "low") -> dict[str,
     if item is not None and item.value.lower() == "no":
         add("ignore_rhosts_disabled", "low", "IgnoreRhosts is set to no", [item])
 
+    item = first.get("strictmodes")
+    if item is not None and item.value.lower() == "no":
+        add(
+            "strict_modes_disabled",
+            "medium",
+            "StrictModes is disabled, so weak file permissions are accepted",
+            [item],
+        )
+
+    item = first.get("usedns")
+    if item is not None and item.value.lower() == "yes":
+        add("dns_lookup_enabled", "low", "UseDNS performs reverse lookups on clients", [item])
+
+    item = first.get("permitopen")
+    if item is not None and item.value.strip().lower() == "any":
+        add("permit_open_any", "medium", "PermitOpen allows forwarding to any destination", [item])
+
+    item = first.get("usepam")
+    if item is not None and item.value.lower() == "no":
+        add("pam_disabled", "low", "UsePAM is disabled", [item])
+
     match_root = [
         item
         for item in directives

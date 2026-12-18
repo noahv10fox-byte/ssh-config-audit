@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ssh-config-audit"
-version = "0.2.0"
-description = "Offline audit of sshd_config for root login, empty passwords, weak crypto, authentication limits and forwarding options."
+version = "0.3.0"
+description = "Offline audit of sshd_config and sshd -T output for root login, empty passwords, weak crypto, authentication limits and forwarding options."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Ciberespai Team" }]
-keywords = ["ssh", "sshd", "hardening", "audit", "configuration", "security", "cli"]
+keywords = ["ssh", "sshd", "hardening", "audit", "configuration", "security", "cli", "sarif", "correlation", "ci"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
